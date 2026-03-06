@@ -71,6 +71,70 @@ defmodule SymphonyElixir.CoreTest do
     assert {:error, {:unsupported_tracker_kind, "123"}} = Config.validate!()
   end
 
+  test "jira config validation requires api_token, project_slug, and email" do
+    write_workflow_file!(Workflow.workflow_file_path(),
+      tracker_kind: "jira",
+      tracker_api_token: "jira-token",
+      tracker_project_slug: "PROJ",
+      tracker_email: "user@example.com"
+    )
+
+    assert :ok = Config.validate!()
+
+    write_workflow_file!(Workflow.workflow_file_path(),
+      tracker_kind: "jira",
+      tracker_api_token: nil,
+      tracker_project_slug: "PROJ",
+      tracker_email: "user@example.com"
+    )
+
+    assert {:error, :missing_jira_api_token} = Config.validate!()
+
+    write_workflow_file!(Workflow.workflow_file_path(),
+      tracker_kind: "jira",
+      tracker_api_token: "jira-token",
+      tracker_project_slug: nil,
+      tracker_email: "user@example.com"
+    )
+
+    assert {:error, :missing_jira_project_slug} = Config.validate!()
+
+    write_workflow_file!(Workflow.workflow_file_path(),
+      tracker_kind: "jira",
+      tracker_api_token: "jira-token",
+      tracker_project_slug: "PROJ",
+      tracker_email: nil
+    )
+
+    assert {:error, :missing_jira_email} = Config.validate!()
+  end
+
+  test "tracker_email is parsed correctly from workflow config" do
+    write_workflow_file!(Workflow.workflow_file_path(),
+      tracker_kind: "jira",
+      tracker_api_token: "jira-token",
+      tracker_project_slug: "PROJ",
+      tracker_email: "agent@example.com"
+    )
+
+    assert Config.tracker_email() == "agent@example.com"
+  end
+
+  test "Tracker.adapter/0 dispatches to Jira.Adapter when tracker kind is jira" do
+    write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "jira")
+    assert Tracker.adapter() == SymphonyElixir.Jira.Adapter
+  end
+
+  test "Tracker.adapter/0 dispatches to Linear.Adapter when tracker kind is linear" do
+    write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "linear")
+    assert Tracker.adapter() == SymphonyElixir.Linear.Adapter
+  end
+
+  test "Tracker.adapter/0 dispatches to Tracker.Memory when tracker kind is memory" do
+    write_workflow_file!(Workflow.workflow_file_path(), tracker_kind: "memory")
+    assert Tracker.adapter() == SymphonyElixir.Tracker.Memory
+  end
+
   test "current WORKFLOW.md file is valid and complete" do
     original_workflow_path = Workflow.workflow_file_path()
     on_exit(fn -> Workflow.set_workflow_file_path(original_workflow_path) end)

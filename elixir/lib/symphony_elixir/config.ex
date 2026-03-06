@@ -54,6 +54,7 @@ defmodule SymphonyElixir.Config do
                                  api_key: [type: {:or, [:string, nil]}, default: nil],
                                  project_slug: [type: {:or, [:string, nil]}, default: nil],
                                  assignee: [type: {:or, [:string, nil]}, default: nil],
+                                 email: [type: {:or, [:string, nil]}, default: nil],
                                  active_states: [
                                    type: {:list, :string},
                                    default: @default_active_states
@@ -206,6 +207,14 @@ defmodule SymphonyElixir.Config do
     validated_workflow_options()
     |> get_in([:tracker, :assignee])
     |> resolve_env_value(System.get_env("LINEAR_ASSIGNEE"))
+    |> normalize_secret_value()
+  end
+
+  @spec tracker_email() :: String.t() | nil
+  def tracker_email do
+    validated_workflow_options()
+    |> get_in([:tracker, :email])
+    |> resolve_env_value(System.get_env("JIRA_EMAIL"))
     |> normalize_secret_value()
   end
 
@@ -367,6 +376,9 @@ defmodule SymphonyElixir.Config do
          :ok <- require_tracker_kind(),
          :ok <- require_linear_token(),
          :ok <- require_linear_project(),
+         :ok <- require_jira_token(),
+         :ok <- require_jira_project(),
+         :ok <- require_jira_email(),
          :ok <- require_valid_codex_runtime_settings() do
       require_codex_command()
     end
@@ -390,6 +402,7 @@ defmodule SymphonyElixir.Config do
     case tracker_kind() do
       "linear" -> :ok
       "memory" -> :ok
+      "jira" -> :ok
       nil -> {:error, :missing_tracker_kind}
       other -> {:error, {:unsupported_tracker_kind, other}}
     end
@@ -416,6 +429,48 @@ defmodule SymphonyElixir.Config do
           :ok
         else
           {:error, :missing_linear_project_slug}
+        end
+
+      _ ->
+        :ok
+    end
+  end
+
+  defp require_jira_token do
+    case tracker_kind() do
+      "jira" ->
+        if is_binary(linear_api_token()) do
+          :ok
+        else
+          {:error, :missing_jira_api_token}
+        end
+
+      _ ->
+        :ok
+    end
+  end
+
+  defp require_jira_project do
+    case tracker_kind() do
+      "jira" ->
+        if is_binary(linear_project_slug()) do
+          :ok
+        else
+          {:error, :missing_jira_project_slug}
+        end
+
+      _ ->
+        :ok
+    end
+  end
+
+  defp require_jira_email do
+    case tracker_kind() do
+      "jira" ->
+        if is_binary(tracker_email()) do
+          :ok
+        else
+          {:error, :missing_jira_email}
         end
 
       _ ->
@@ -463,6 +518,7 @@ defmodule SymphonyElixir.Config do
     |> put_if_present(:endpoint, scalar_string_value(Map.get(section, "endpoint")))
     |> put_if_present(:api_key, binary_value(Map.get(section, "api_key"), allow_empty: true))
     |> put_if_present(:project_slug, scalar_string_value(Map.get(section, "project_slug")))
+    |> put_if_present(:email, binary_value(Map.get(section, "email"), allow_empty: true))
     |> put_if_present(:active_states, csv_value(Map.get(section, "active_states")))
     |> put_if_present(:terminal_states, csv_value(Map.get(section, "terminal_states")))
   end
